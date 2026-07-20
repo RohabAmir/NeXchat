@@ -334,3 +334,11 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 **Built with ❤️ for the developer community**
 
 *This project demonstrates modern RAG architecture patterns and is perfect for learning, prototyping, or building production applications.*
+
+## 💖 Support / Sponsors
+
+If my open-source work saves you time, consider [**becoming a sponsor**](https://github.com/sponsors/ShenSeanChen). It keeps these repos maintained, documented, and free.
+
+[![Sponsor @ShenSeanChen](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/ShenSeanChen)
+
+<!-- sponsors --><!-- sponsors -->
