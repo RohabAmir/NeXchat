@@ -35,7 +35,7 @@ async def test_setup():
         # Check required environment variables
         required_vars = [
             'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
-            'OPENAI_API_KEY'
+            'GEMINI_API_KEY' if settings.embedding_provider == 'gemini' else 'OPENAI_API_KEY'
         ]
         
         missing_vars = []
@@ -49,8 +49,10 @@ async def test_setup():
             return False
         
         print("   ✅ Environment variables configured")
-        print(f"   📊 Using embedding model: {settings.openai_embed_model}")
-        print(f"   🤖 Using chat model: {settings.openai_chat_model}")
+        embed_model = settings.gemini_embed_model if settings.embedding_provider == 'gemini' else settings.openai_embed_model
+        chat_model = {'anthropic': settings.anthropic_chat_model, 'gemini': settings.gemini_chat_model}.get(settings.ai_provider, settings.openai_chat_model)
+        print(f"   📊 Using embedding model: {embed_model} ({settings.embedding_provider})")
+        print(f"   🤖 Using chat model: {chat_model}")
         print(f"   🔗 Using AI provider: {settings.ai_provider}")
         
         # Test 3: Database connection

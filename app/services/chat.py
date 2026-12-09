@@ -29,6 +29,12 @@ class ChatService:
         elif self.provider == "anthropic":
             self.client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
             self.model = settings.anthropic_chat_model
+        elif self.provider == "gemini":
+            if not settings.gemini_api_key:
+                raise ValueError("GEMINI_API_KEY is required when AI_PROVIDER=gemini")
+            from google import genai
+            self.client = genai.Client(api_key=settings.gemini_api_key)
+            self.model = settings.gemini_chat_model
         else:
             raise ValueError(f"Unsupported AI provider: {self.provider}")
         
@@ -85,14 +91,32 @@ class ChatService:
                 answer = response.choices[0].message.content
                 
             elif self.provider == "anthropic":
+                # Current Claude models reject sampling params (temperature etc.)
+                # and always think; thinking tokens count toward max_tokens.
                 response = self.client.messages.create(
                     model=self.model,
-                    max_tokens=1000,
-                    temperature=settings.temperature,
+                    max_tokens=16000,
+                    output_config={"effort": "low"},
                     system=system_prompt,
-                    messages=[{"role": "user", "content": user_prompt}]
+                    messages=[{"role": "user", "content": user_prompt}],
                 )
-                answer = response.content[0].text
+                if response.stop_reason == "refusal":
+                    logger.warning(f"Claude declined the request: {response.stop_details}")
+                    return "I'm sorry, I can't help with that request."
+                # Thinking blocks may come first; take the text blocks only
+                answer = "".join(b.text for b in response.content if b.type == "text")
+
+            elif self.provider == "gemini":
+                from google.genai import types
+                response = await self.client.aio.models.generate_content(
+                    model=self.model,
+                    contents=user_prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_prompt,
+                        temperature=settings.temperature,
+                    ),
+                )
+                answer = response.text
             
             logger.info(f"Generated answer using {self.provider}")
             return answer or "I couldn't generate an answer."

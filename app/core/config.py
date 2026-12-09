@@ -21,16 +21,24 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = Field(..., env="SUPABASE_SERVICE_ROLE_KEY")
     
     # AI Provider Configuration
-    ai_provider: Literal["openai", "anthropic"] = Field(default="openai", env="AI_PROVIDER")
+    ai_provider: Literal["openai", "anthropic", "gemini"] = Field(default="openai", env="AI_PROVIDER")
     
-    # OpenAI Configuration
-    openai_api_key: str = Field(..., env="OPENAI_API_KEY")
+    # Embedding Provider Configuration
+    embedding_provider: Literal["openai", "gemini"] = Field(default="openai", env="EMBEDDING_PROVIDER")
+
+    # Gemini Configuration (free tier available for embeddings and chat)
+    gemini_api_key: str = Field(default="", env="GEMINI_API_KEY")
+    gemini_embed_model: str = Field(default="gemini-embedding-001", env="GEMINI_EMBED_MODEL")
+    gemini_chat_model: str = Field(default="gemini-3.5-flash", env="GEMINI_CHAT_MODEL")
+
+    # OpenAI Configuration (only required if used for embeddings or chat)
+    openai_api_key: str = Field(default="", env="OPENAI_API_KEY")
     openai_embed_model: str = Field(default="text-embedding-3-small", env="OPENAI_EMBED_MODEL")
     openai_chat_model: str = Field(default="gpt-4o", env="OPENAI_CHAT_MODEL")
     
     # Anthropic Configuration
     anthropic_api_key: str = Field(default="", env="ANTHROPIC_API_KEY")
-    anthropic_chat_model: str = Field(default="claude-3-5-sonnet-20240620", env="ANTHROPIC_CHAT_MODEL")
+    anthropic_chat_model: str = Field(default="claude-haiku-5-5", env="ANTHROPIC_CHAT_MODEL")
     
     # Application Configuration
     environment: str = Field(default="development", env="ENVIRONMENT")

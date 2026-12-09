@@ -106,6 +106,8 @@ async def root():
             "seed": "/seed",
             "answer": "/answer",
             "documents": "/documents",
+            "config": "/config",
+            "chat_ui": "/chat",
             "greet": "/greet/{name}"
         }
     }
@@ -143,6 +145,28 @@ async def health_check():
             status_code=503,
             detail=f"Service unavailable: {str(e)}"
         )
+
+
+@app.get("/config", tags=["General"])
+async def get_config():
+    """Public, non-secret model configuration for the chat UI."""
+    chat_models = {
+        "openai": settings.openai_chat_model,
+        "anthropic": settings.anthropic_chat_model,
+        "gemini": settings.gemini_chat_model,
+    }
+    embed_models = {
+        "openai": settings.openai_embed_model,
+        "gemini": settings.gemini_embed_model,
+    }
+    return {
+        "chat_provider": settings.ai_provider,
+        "chat_model": chat_models[settings.ai_provider],
+        "embedding_provider": settings.embedding_provider,
+        "embedding_model": embed_models[settings.embedding_provider],
+        "embedding_dimensions": settings.embedding_dimensions,
+        "top_k": settings.default_top_k,
+    }
 
 
 @app.get("/documents", tags=["General"])
