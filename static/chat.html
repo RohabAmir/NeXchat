@@ -655,7 +655,9 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `Server error ${res.status}`);
       const data = await res.json();
-      msg = { role: 'assistant', text: data.text, citations: data.citations || [], latency: data.debug?.latency_ms };
+      msg = data.error
+        ? { role: 'assistant', error: true, citations: [], text: errorText(data.error, data.text) }
+        : { role: 'assistant', text: data.text, citations: data.citations || [], latency: data.debug?.latency_ms };
     } catch (err) {
       msg = { role: 'assistant', error: true, citations: [],
         text: err instanceof TypeError ? 'I can\'t reach the server right now. Make sure the backend is running, then try again.' : `Something went wrong: ${err.message}` };
@@ -669,6 +671,22 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
     thread.appendChild(messageEl(msg, state.messages.length - 1));
     scrollDown();
     input.focus();
+  }
+
+  // Builds the user-facing error text; rate-limit resets are shown in the user's own timezone.
+  function errorText(error, fallback) {
+    if (error.type !== 'rate_limit') return fallback;
+    const at = error.retry_at ? new Date(error.retry_at) : null;
+    if (!at || isNaN(at)) return 'You\'ve reached the usage limit for now. Please try again later.';
+    const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const today = new Date();
+    const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
+    const when = at.toDateString() === today.toDateString() ? time
+      : at.toDateString() === tomorrow.toDateString() ? `${time} tomorrow`
+      : `${time} on ${at.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+    const mins = Math.max(1, Math.round((at - Date.now()) / 60000));
+    const wait = mins >= 60 ? `${Math.floor(mins / 60)} hr${mins >= 120 ? 's' : ''}${mins % 60 ? ` ${mins % 60} min` : ''}` : `${mins} min`;
+    return `You've reached the usage limit for now. Please try again after **${when}** (in about ${wait}).`;
   }
 
   function updateSend() { sendBtn.disabled = state.busy || !input.value.trim(); }

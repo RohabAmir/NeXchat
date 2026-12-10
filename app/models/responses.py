@@ -5,7 +5,7 @@
 Response models for the RAG API endpoints.
 """
 
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, Field
 
 
@@ -20,11 +20,18 @@ class DebugInfo(BaseModel):
     latency_ms: int = Field(..., description="Total processing time in milliseconds")
 
 
+class AnswerError(BaseModel):
+    """Machine-readable error details when an answer could not be generated."""
+    type: str = Field(..., description="rate_limit | auth | unavailable | internal")
+    retry_at: Optional[str] = Field(None, description="ISO-8601 UTC time after which a retry should succeed")
+
+
 class AnswerResponse(BaseModel):
     """Response model for the /answer endpoint."""
     text: str = Field(..., description="Generated answer with inline citations")
     citations: List[str] = Field(..., description="List of chunk IDs used as sources")
     debug: DebugInfo = Field(..., description="Debug information")
+    error: Optional[AnswerError] = Field(None, description="Set when the answer could not be generated")
 
 
 class HealthResponse(BaseModel):

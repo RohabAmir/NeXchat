@@ -12,7 +12,7 @@ import re
 from typing import List, Dict, Any, Tuple
 from ..core.database import db
 from .embedding import embedding_service
-from .chat import chat_service
+from .chat import chat_service, describe_error
 from .chunker import chunker
 from ..data.default_documents import DEFAULT_DOCUMENTS
 
@@ -126,9 +126,11 @@ class RAGService:
             
         except Exception as e:
             logger.error(f"Query processing failed: {e}")
+            error = describe_error(e)
             return {
-                'text': f"I encountered an error while processing your question: {str(e)}",
+                'text': error['message'],
                 'citations': [],
+                'error': {'type': error['type'], 'retry_at': error['retry_at']},
                 'debug': {
                     'top_doc_ids': [],
                     'latency_ms': int((time.time() - start_time) * 1000)

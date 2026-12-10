@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     # Application Configuration
     environment: str = Field(default="development", env="ENVIRONMENT")
     log_level: str = Field(default="INFO", env="LOG_LEVEL")
+    # Timezone for times shown to users in messages (IANA name, e.g. Asia/Karachi)
+    app_timezone: str = Field(default="Asia/Karachi", env="APP_TIMEZONE")
     
     # RAG Configuration
     default_top_k: int = Field(default=6)

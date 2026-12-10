@@ -7,13 +7,89 @@ Supports both OpenAI and Anthropic with configurable models.
 """
 
 import logging
-from typing import List, Dict, Any
+import re
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from typing import List, Dict, Any, Optional
 import openai
 import anthropic
 from ..core.config import get_settings
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
+
+
+def _retry_after_seconds(text: str) -> Optional[float]:
+    """Pull the provider's suggested wait time out of a rate-limit error."""
+    # Gemini: 'retryDelay': '6521s'
+    m = re.search(r"retryDelay['\"]?\s*:\s*['\"](\d+(?:\.\d+)?)s", text)
+    if m:
+        return float(m.group(1))
+    # Gemini message text: "Please retry in 1h48m41.54s"
+    m = re.search(r"retry in ((?:\d+h)?(?:\d+m)?(?:\d+(?:\.\d+)?s)?)", text, re.IGNORECASE)
+    if m and m.group(1):
+        parts = re.findall(r"(\d+(?:\.\d+)?)([hms])", m.group(1))
+        return sum(float(v) * {"h": 3600, "m": 60, "s": 1}[u] for v, u in parts) or None
+    # OpenAI / Anthropic: "retry-after: 30" style
+    m = re.search(r"retry[- ]after['\"]?\s*[:=]\s*['\"]?(\d+)", text, re.IGNORECASE)
+    if m:
+        return float(m.group(1))
+    return None
+
+
+def _format_local_time(moment: datetime) -> str:
+    """Format a UTC time in the app's configured timezone, e.g. '1:00 PM PKT'."""
+    try:
+        tz = ZoneInfo(settings.app_timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = timezone.utc
+    local = moment.astimezone(tz)
+    now = datetime.now(tz)
+    time_str = local.strftime("%I:%M %p").lstrip("0") + f" {local.tzname()}"
+    if local.date() == now.date():
+        return time_str
+    if local.date() == (now + timedelta(days=1)).date():
+        return f"{time_str} tomorrow"
+    return f"{time_str} on {local.strftime('%b')} {local.day}"
+
+
+def describe_error(error: Exception) -> Dict[str, Any]:
+    """
+    Turn a provider/internal exception into something safe to show users.
+
+    Returns {"type", "message", "retry_at"}; retry_at is an ISO-8601 UTC time
+    (or None) so the UI can show the user their own local time.
+    The full error is logged by the caller; users never see raw API payloads.
+    """
+    raw = str(error)
+    text = raw.lower()
+
+    if "429" in text or "resource_exhausted" in text or "rate limit" in text or "quota" in text:
+        seconds = _retry_after_seconds(raw)
+        if seconds is not None:
+            retry_at = datetime.now(timezone.utc) + timedelta(seconds=seconds)
+            # Round up to the next minute so "try after 1:00 PM" is never too early
+            retry_at = (retry_at + timedelta(minutes=1)).replace(second=0, microsecond=0)
+            return {
+                "type": "rate_limit",
+                "retry_at": retry_at.isoformat(),
+                "message": ("You've reached the usage limit for now. "
+                            f"Please try again after {_format_local_time(retry_at)}."),
+            }
+        return {
+            "type": "rate_limit",
+            "retry_at": None,
+            "message": "You've reached the usage limit for now. Please try again later.",
+        }
+    if "401" in text or "403" in text or "api key" in text or "permission" in text:
+        return {"type": "auth", "retry_at": None,
+                "message": ("The assistant is temporarily unavailable. "
+                            "Please try again later, or contact support if this continues.")}
+    if "timeout" in text or "timed out" in text or "503" in text or "unavailable" in text or "overloaded" in text:
+        return {"type": "unavailable", "retry_at": None,
+                "message": "The assistant is taking longer than usual to respond. Please try again in a moment."}
+    return {"type": "internal", "retry_at": None,
+            "message": "Something went wrong while generating a response. Please try again."}
 
 
 class ChatService:
@@ -123,7 +199,7 @@ class ChatService:
             
         except Exception as e:
             logger.error(f"Failed to generate answer: {e}")
-            return f"I encountered an error while processing your question: {str(e)}"
+            raise
 
 
 # Global service instance

@@ -85,7 +85,8 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 @app.get("/chat", tags=["General"])
 async def chat_interface():
     """Serve the chat interface."""
-    return FileResponse("static/chat.html")
+    # no-cache: browsers must revalidate so UI updates show up without a hard refresh
+    return FileResponse("static/chat.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -245,7 +246,8 @@ async def answer_question(request: AnswerRequest):
             debug={
                 'top_doc_ids': result['debug']['top_doc_ids'],
                 'latency_ms': result['debug']['latency_ms']
-            }
+            },
+            error=result.get('error')
         )
         
         logger.info(f"Query processed successfully in {result['debug']['latency_ms']}ms")
