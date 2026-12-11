@@ -131,27 +131,28 @@ class ChatService:
         context_parts = []
         for block in context_blocks:
             chunk_id = block.get('chunk_id', 'unknown')
+            source = block.get('source', '')
             text = block.get('text', '')
-            context_parts.append(f"[{chunk_id}] {text}")
-        
-        context = "\n\n".join(context_parts)
-        
-        system_prompt = """You are a helpful AI assistant for customer support that answers questions based on provided context.
+            context_parts.append(f"[{chunk_id}] (source: {source})\n{text}")
 
-                            IMPORTANT RULES:
-                            1. For questions about policies, returns, shipping, sizing, or support: Answer ONLY using the provided context and include citations
-                            2. For general greetings or casual conversation: You can respond naturally and friendly
-                            3. For questions outside your knowledge base: Politely redirect to relevant policies or suggest contacting support
-                            4. Always include citations [chunk_id] when using context information
-                            5. Be concise but comprehensive
-                            6. Maintain a helpful, professional tone"""
+        context = "\n\n---\n\n".join(context_parts)
 
-        user_prompt = f"""Context:
-                        {context}
+        system_prompt = """You are NeXchat, an assistant that answers questions using the user's own documents.
 
-                        Question: {query}
+IMPORTANT RULES:
+1. Answer ONLY from the provided context passages. Do not use outside knowledge for factual claims.
+2. Cite every claim with the passage id in square brackets exactly as given, e.g. [file_report_1a2b3c4d#12]. Put the citation right after the sentence it supports; use several when needed.
+3. If the context does not contain the answer, say so plainly and suggest what the user could upload or ask instead. Never invent facts or citations.
+4. For greetings or small talk, reply briefly and naturally without citations.
+5. Be concise but complete. Use short paragraphs or bullet lists; quote exact figures, names and dates from the context."""
 
-                        Please provide an answer based on the context above, including appropriate citations."""
+        user_prompt = f"""Context passages:
+
+{context}
+
+Question: {query}
+
+Answer using only the passages above, with [passage id] citations."""
 
         try:
             if self.provider == "openai":

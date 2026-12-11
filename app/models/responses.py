@@ -26,10 +26,27 @@ class AnswerError(BaseModel):
     retry_at: Optional[str] = Field(None, description="ISO-8601 UTC time after which a retry should succeed")
 
 
+class SourceChunk(BaseModel):
+    """A retrieved chunk that was given to the model as context."""
+    chunk_id: str
+    source: str = Field(..., description="File name or URL, with page/slide when known")
+    text: str
+    similarity: float
+
+
+class DocumentInfo(BaseModel):
+    """An uploaded document in the knowledge base."""
+    doc_id: str
+    name: str
+    chunks: int
+    created_at: Optional[str] = None
+
+
 class AnswerResponse(BaseModel):
     """Response model for the /answer endpoint."""
     text: str = Field(..., description="Generated answer with inline citations")
     citations: List[str] = Field(..., description="List of chunk IDs used as sources")
+    sources: List[SourceChunk] = Field(default_factory=list, description="Retrieved context chunks")
     debug: DebugInfo = Field(..., description="Debug information")
     error: Optional[AnswerError] = Field(None, description="Set when the answer could not be generated")
 

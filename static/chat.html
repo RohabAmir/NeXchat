@@ -142,7 +142,7 @@ textarea, input { font: inherit; color: inherit; }
 .nav-item .count { margin-left: auto; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); }
 
 .stack-card {
-  margin-top: auto; padding: 14px; border-radius: var(--radius);
+  margin-top: 0; padding: 14px; border-radius: var(--radius);
   background: var(--surface); border: 1px solid var(--border);
 }
 .stack-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; padding: 5px 0; }
@@ -366,6 +366,122 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
 @keyframes toastOut { to { opacity: 0; transform: translateY(8px) scale(.96); } }
 
 /* ============================================================
+   Uploads
+   ============================================================ */
+/* Full-window drop overlay */
+.drop-overlay {
+  position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(6px);
+  opacity: 0; pointer-events: none; transition: opacity .2s var(--ease);
+}
+.drop-overlay.show { opacity: 1; }
+.drop-overlay .panel {
+  width: min(560px, 100%); padding: 48px 32px; border-radius: 24px; text-align: center;
+  border: 2px dashed var(--grad-2); background: var(--brand-gradient-soft);
+  transform: scale(.97); transition: transform .25s var(--ease);
+}
+.drop-overlay.show .panel { transform: none; }
+.drop-overlay .panel .orb { margin-bottom: 18px; }
+.drop-overlay h3 { font-size: 22px; letter-spacing: -.02em; }
+.drop-overlay p { margin-top: 8px; color: var(--text-2); font-size: 14px; }
+
+/* Dropzone card (hero + KB drawer) */
+.dropzone {
+  display: flex; align-items: center; gap: 16px; width: 100%; text-align: left;
+  padding: 18px 20px; border-radius: var(--radius); border: 1.5px dashed var(--border-strong);
+  background: var(--surface); transition: border-color .2s, background .2s, transform .2s var(--ease);
+}
+.dropzone:hover, .dropzone.over { border-color: var(--grad-2); background: var(--brand-gradient-soft); }
+.dropzone:hover { transform: translateY(-1px); }
+.dropzone .dz-icon { width: 44px; height: 44px; border-radius: 13px; flex-shrink: 0; display: grid; place-items: center; background: var(--brand-gradient); color: #fff; box-shadow: 0 6px 18px -6px rgba(124,58,237,.7); }
+.dropzone .dz-icon svg { width: 21px; height: 21px; }
+.dropzone .dz-title { font-weight: 600; font-size: 14.5px; }
+.dropzone .dz-sub { font-size: 12.5px; color: var(--text-3); margin-top: 3px; line-height: 1.45; }
+.dropzone .dz-title u { text-decoration: none; background: var(--brand-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero .dropzone { margin-bottom: 26px; }
+.section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--text-3); margin: 0 2px 10px; text-align: left; }
+
+/* Composer attach button */
+.attach {
+  width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0;
+  color: var(--text-2); margin-left: -8px; transition: background .15s, color .15s;
+}
+.attach:hover { background: var(--surface-hover); color: var(--text); }
+.attach svg { width: 19px; height: 19px; }
+
+/* Upload tray above the composer */
+.tray { max-width: 820px; margin: 0 auto 10px; display: flex; flex-direction: column; gap: 8px; }
+.tray:empty { display: none; }
+.up {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 14px;
+  background: var(--bg-elev); border: 1px solid var(--border); box-shadow: var(--shadow);
+  position: relative; overflow: hidden; animation: rise .3s var(--ease) both;
+}
+.up.out { animation: toastOut .3s var(--ease) both; }
+.up .ftype { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: .02em; color: #fff; background: var(--brand-gradient); text-transform: uppercase; }
+.up .ftype.pdf { background: linear-gradient(135deg,#ef4444,#f97316); }
+.up .ftype.docx, .up .ftype.doc { background: linear-gradient(135deg,#2563eb,#38bdf8); }
+.up .ftype.pptx { background: linear-gradient(135deg,#ea580c,#facc15); }
+.up .ftype.xlsx, .up .ftype.csv { background: linear-gradient(135deg,#059669,#34d399); }
+.up .info { flex: 1; min-width: 0; }
+.up .name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up .status { font-size: 12px; color: var(--text-3); margin-top: 2px; display: flex; gap: 6px; align-items: center; }
+.up.done .status { color: var(--success); }
+.up.error .status { color: var(--danger); white-space: normal; }
+.up .bar { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--brand-gradient); transition: width .35s var(--ease); }
+.up.done .bar { background: var(--success); }
+.up.error .bar { width: 100% !important; background: var(--danger); }
+.up .x { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--text-3); flex-shrink: 0; }
+.up .x:hover { background: var(--surface-hover); color: var(--text); }
+.up .x svg { width: 14px; height: 14px; }
+.mini-spin { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--border-strong); border-top-color: var(--grad-2); animation: spin .7s linear infinite; flex-shrink: 0; }
+
+/* Library (KB drawer + sidebar) */
+.kb-section { display: flex; flex-direction: column; gap: 10px; }
+.kb-section + .kb-section { margin-top: 14px; }
+.lib-item { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); transition: border-color .2s; }
+.lib-item.flash { animation: flash 1.6s var(--ease); }
+.lib-item .ftype { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 9px; font-weight: 700; color: #fff; background: var(--brand-gradient); text-transform: uppercase; }
+.lib-item .ftype.pdf { background: linear-gradient(135deg,#ef4444,#f97316); }
+.lib-item .ftype.docx { background: linear-gradient(135deg,#2563eb,#38bdf8); }
+.lib-item .ftype.pptx { background: linear-gradient(135deg,#ea580c,#facc15); }
+.lib-item .ftype.xlsx, .lib-item .ftype.csv { background: linear-gradient(135deg,#059669,#34d399); }
+.lib-item .info { flex: 1; min-width: 0; }
+.lib-item .name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lib-item .sub { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+.lib-item .del { font-size: 12px; color: var(--text-3); padding: 5px 8px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.lib-item .del:hover, .lib-item .del.confirm { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.lib-item .del svg { width: 13px; height: 13px; }
+.side-docs { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; min-height: 0; overflow-y: auto; }
+.side-doc { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 9px; font-size: 13px; color: var(--text-2); text-align: left; width: 100%; }
+.side-doc:hover { background: var(--surface-hover); color: var(--text); }
+.side-doc i { width: 7px; height: 7px; border-radius: 2px; background: var(--brand-gradient); flex-shrink: 0; }
+.side-doc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-empty { font-size: 12.5px; color: var(--text-3); padding: 4px 10px; line-height: 1.5; }
+
+/* Numbered citation chips */
+.cite.num { min-width: 19px; justify-content: center; padding: 1px 5px; font-family: var(--font); font-size: 10.5px; }
+.source-card .loc { color: var(--text-3); }
+.source-card .pct { margin-left: 2px; font-size: 10.5px; color: var(--text-3); font-family: var(--mono); flex-shrink: 0; }
+
+/* Source preview modal */
+.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(3,4,10,.55); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease); }
+.modal.open { opacity: 1; pointer-events: auto; }
+.modal-card { width: min(640px, 100%); max-height: min(78vh, 720px); display: flex; flex-direction: column; border-radius: var(--radius-lg); background: var(--bg-elev); border: 1px solid var(--border-strong); box-shadow: var(--shadow); transform: translateY(10px) scale(.98); transition: transform .3s var(--ease); overflow: hidden; }
+.modal.open .modal-card { transform: none; }
+.modal-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
+.modal-head .n { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--brand-gradient); flex-shrink: 0; }
+.modal-head .t { flex: 1; min-width: 0; }
+.modal-head h4 { font-size: 15px; font-weight: 600; word-break: break-word; }
+.modal-head .m { font-size: 12px; color: var(--text-3); margin-top: 3px; display: flex; gap: 10px; flex-wrap: wrap; }
+.modal-head .m code { font-family: var(--mono); font-size: 11px; }
+.modal-body { padding: 18px 20px; overflow-y: auto; font-size: 14px; line-height: 1.7; color: var(--text-2); white-space: pre-wrap; word-wrap: break-word; }
+.modal-body mark { background: rgba(168,85,247,.22); color: var(--text); border-radius: 3px; padding: 0 2px; }
+.modal-foot { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+.btn-ghost { padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 500; border: 1px solid var(--border-strong); color: var(--text-2); }
+.btn-ghost:hover { background: var(--surface-hover); color: var(--text); }
+
+/* ============================================================
    Responsive
    ============================================================ */
 @media (max-width: 900px) {
@@ -407,6 +523,8 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
     <symbol id="i-retry" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 4v6h6"/><path d="M3.5 15a9 9 0 1 0 2.1-9.4L1 10"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
     <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.7-4 3-9 3s-9-1.3-9-3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
   </defs>
 </svg>
@@ -427,7 +545,13 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
     <nav>
       <div class="nav-label">Workspace</div>
       <button class="nav-item" id="openKbBtn"><svg><use href="#i-book"/></svg>Knowledge base<span class="count" id="docCount">0</span></button>
+      <button class="nav-item" id="sideUploadBtn"><svg><use href="#i-upload"/></svg>Upload documents</button>
       <a class="nav-item" href="/docs" target="_blank" rel="noopener"><svg><use href="#i-api"/></svg>API reference</a>
+    </nav>
+
+    <nav style="display:flex;flex-direction:column;min-height:0;flex:1">
+      <div class="nav-label">Your documents</div>
+      <div class="side-docs" id="sideDocs"></div>
     </nav>
 
     <div class="stack-card" aria-live="polite">
@@ -443,9 +567,10 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
   <main class="main">
     <header class="topbar">
       <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"><svg><use href="#i-menu"/></svg></button>
-      <h1>Support Assistant</h1>
+      <h1>Knowledge Assistant</h1>
       <span class="model-chip" id="modelChip"><i></i><span>connecting…</span></span>
       <div class="spacer"></div>
+      <button class="icon-btn" id="uploadTopBtn" aria-label="Upload documents" title="Upload documents"><svg><use href="#i-upload"/></svg></button>
       <button class="icon-btn" id="kbTopBtn" aria-label="Open knowledge base" title="Knowledge base"><svg><use href="#i-book"/></svg></button>
       <button class="icon-btn" id="themeBtn" aria-label="Toggle theme" title="Toggle theme"><svg><use href="#i-sun" id="themeIcon"/></svg></button>
     </header>
@@ -455,14 +580,16 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
     </div>
 
     <div class="composer-wrap">
+      <div class="tray" id="tray" aria-live="polite"></div>
       <form class="composer" id="composer">
         <div class="composer-inner">
-          <textarea id="input" rows="1" maxlength="1000" placeholder="Ask about returns, shipping, sizing…" aria-label="Message"></textarea>
+          <button class="attach" type="button" id="attachBtn" aria-label="Upload documents" title="Upload documents"><svg><use href="#i-clip"/></svg></button>
+          <textarea id="input" rows="1" maxlength="1000" placeholder="Ask anything about your documents…" aria-label="Message"></textarea>
           <button class="send" id="sendBtn" type="submit" aria-label="Send message" disabled><svg><use href="#i-send"/></svg></button>
         </div>
       </form>
       <div class="composer-hint">
-        <span>Answers are grounded in your knowledge base, with cited sources.</span>
+        <span>Answers come only from your documents, with cited sources. Drop files anywhere to upload.</span>
         <span class="hide-sm"><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line</span>
       </div>
     </div>
@@ -477,7 +604,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
       <h3>Knowledge base</h3>
       <button class="icon-btn" id="closeKbBtn" aria-label="Close knowledge base"><svg><use href="#i-x"/></svg></button>
     </div>
-    <p>Edit the source documents, then re-index. Text is chunked, embedded and upserted into the vector store.</p>
+    <p>Upload files or edit the sample documents. Text is chunked, embedded and upserted into the vector store.</p>
     <label class="kb-search"><svg><use href="#i-search"/></svg><input id="kbSearch" type="search" placeholder="Filter documents…"></label>
   </div>
   <div class="kb-body" id="kbBody"></div>
@@ -488,6 +615,29 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
 </aside>
 
 <div class="toasts" id="toasts"></div>
+
+<input type="file" id="fileInput" multiple hidden
+  accept=".pdf,.docx,.pptx,.xlsx,.xlsm,.txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.html,.htm,.xml,.yaml,.yml,.rst,.log,.tex,text/*">
+
+<div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+  <div class="panel">
+    <div class="orb"><svg style="color:#fff"><use href="#i-upload"/></svg></div>
+    <h3>Drop to add to your knowledge base</h3>
+    <p>PDF, Word, PowerPoint, Excel, Markdown, CSV, HTML or text, as many files as you like</p>
+  </div>
+</div>
+
+<div class="modal" id="srcModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="srcTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="n" id="srcNum">1</span>
+      <div class="t"><h4 id="srcTitle"></h4><div class="m" id="srcMeta"></div></div>
+      <button class="icon-btn" id="srcClose" aria-label="Close source"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body" id="srcBody"></div>
+    <div class="modal-foot" id="srcFoot"></div>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -504,16 +654,25 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
 
   const state = {
     messages: JSON.parse(localStorage.getItem('nexchat.messages') || '[]'),
-    docs: [],
+    docs: [],          // editable sample documents
+    library: [],       // uploaded documents
     dirty: false,
     busy: false,
     topK: 6,
+    maxUploadMb: 100,
   };
 
   /* ---------------- Utilities ---------------- */
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const icon = (id, size = 14) => `<svg width="${size}" height="${size}"><use href="#${id}"/></svg>`;
-  const persist = () => localStorage.setItem('nexchat.messages', JSON.stringify(state.messages.slice(-50)));
+  const persist = () => {
+    try { localStorage.setItem('nexchat.messages', JSON.stringify(state.messages.slice(-50))); }
+    catch { localStorage.setItem('nexchat.messages', JSON.stringify(state.messages.slice(-10))); }
+  };
+  const extOf = (name) => (name.match(/\.([a-z0-9]+)$/i)?.[1] || 'file').toLowerCase().slice(0, 4);
+  const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(0)} KB` : `${(b / 1048576).toFixed(1)} MB`;
+  // "report.pdf · pp. 3–4" -> { name: "report.pdf", loc: "pp. 3–4" }
+  const splitSource = (src) => { const i = (src || '').indexOf(' · '); return i < 0 ? { name: src || '', loc: '' } : { name: src.slice(0, i), loc: src.slice(i + 3) }; };
   const scrollDown = () => requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
 
   function toast(text, type = 'info') {
@@ -525,14 +684,25 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
   }
 
   // Minimal, safe markdown: escape first, then format.
-  function renderMarkdown(text, citations) {
-    const cited = new Set(citations || []);
+  function renderMarkdown(text, citations, sources) {
+    const order = citations || [];
+    const cited = new Set(order);
+    const bySrc = new Map((sources || []).map((x) => [x.chunk_id, x]));
+    const chip = (id) => {
+      const src = bySrc.get(id);
+      if (!src) return `<button class="cite" data-doc="${id}" title="Open source ${id}">${id}</button>`;
+      const { name, loc } = splitSource(src.source);
+      return `<button class="cite num" data-src="${id}" title="${esc(name)}${loc ? ' · ' + esc(loc) : ''}">${order.indexOf(id) + 1}</button>`;
+    };
     const inline = (s) => s
       .replace(/`([^`]+)`/g, '<code>$1</code>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-      .replace(/\[([A-Za-z0-9_.:#\-]+)\]/g, (m, id) => cited.has(id)
-        ? `<button class="cite" data-doc="${id}" title="Open source ${id}">${id}</button>` : m);
+      // the model sometimes groups ids: [a#1, b#2]
+      .replace(/\[([A-Za-z0-9_.:#\-]+(?:\s*[,;]\s*[A-Za-z0-9_.:#\-]+)*)\]/g, (m, ids) => {
+        const list = ids.split(/\s*[,;]\s*/);
+        return list.every((id) => cited.has(id)) ? list.map(chip).join('') : m;
+      });
 
     const lines = esc(text).split('\n');
     let html = '', list = null, para = [];
@@ -559,12 +729,25 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
       <section class="hero">
         <div class="orb"><svg style="color:#fff"><use href="#i-spark"/></svg></div>
         <h2>How can I <span class="gradient-text">help you</span> today?</h2>
-        <p>I answer from your company's knowledge base and cite the exact sources I used. No guessing.</p>
+        <p>Upload your documents and ask anything. I answer only from what's in them, and cite the exact passage and page I used.</p>
         <div class="pipeline" aria-label="How it works">
-          <span><b>1</b> Embed question</span><span class="arrow">→</span>
-          <span><b>2</b> Vector search</span><span class="arrow">→</span>
-          <span><b>3</b> Grounded answer</span>
+          <span><b>1</b> Upload</span><span class="arrow">→</span>
+          <span><b>2</b> Chunk &amp; embed</span><span class="arrow">→</span>
+          <span><b>3</b> Vector search</span><span class="arrow">→</span>
+          <span><b>4</b> Cited answer</span>
         </div>
+        ${dropzoneHtml()}
+        ${state.library.length ? `
+          <div class="section-label">Ask about your documents</div>
+          <div class="suggestions" style="margin-bottom:26px">
+            ${state.library.slice(0, 2).map((d) => `
+              <button class="suggestion" data-q="${esc(`Summarize the key points of ${d.name}`)}">
+                <span class="s-icon">📄</span>
+                <div class="s-title">Summarize ${esc(d.name)}</div>
+                <div class="s-sub">Key points, with citations</div>
+              </button>`).join('')}
+          </div>` : ''}
+        <div class="section-label">Or try the sample knowledge base</div>
         <div class="suggestions">
           ${SUGGESTIONS.map((s, i) => `
             <button class="suggestion" data-i="${i}">
@@ -575,7 +758,23 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
         </div>
       </section>`;
     thread.querySelectorAll('.suggestion').forEach((b) =>
-      b.addEventListener('click', () => ask(SUGGESTIONS[+b.dataset.i].q)));
+      b.addEventListener('click', () => ask(b.dataset.q || SUGGESTIONS[+b.dataset.i].q)));
+    bindDropzones(thread);
+  }
+
+  function dropzoneHtml() {
+    return `
+      <button class="dropzone" type="button" data-dropzone>
+        <span class="dz-icon"><svg><use href="#i-upload"/></svg></span>
+        <span>
+          <div class="dz-title">Drop files here or <u>browse</u></div>
+          <div class="dz-sub">PDF, Word, PowerPoint, Excel, Markdown, CSV, HTML or plain text · up to ${state.maxUploadMb} MB each</div>
+        </span>
+      </button>`;
+  }
+
+  function bindDropzones(root) {
+    root.querySelectorAll('[data-dropzone]').forEach((z) => z.addEventListener('click', () => $('fileInput').click()));
   }
 
   function messageEl(m, index) {
@@ -587,13 +786,18 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
     }
     const nSrc = m.citations?.length || 0;
     const meta = m.latency ? `${(m.latency / 1000).toFixed(1)}s · ${nSrc} source${nSrc === 1 ? '' : 's'}` : '';
-    const sources = (m.citations || []).map((id, i) =>
-      `<button class="source-card" data-doc="${esc(id)}" title="Open in knowledge base"><span class="n">${i + 1}</span><span>${esc(id)}</span></button>`).join('');
+    const bySrc = new Map((m.sources || []).map((x) => [x.chunk_id, x]));
+    const sources = (m.citations || []).map((id, i) => {
+      const src = bySrc.get(id);
+      if (!src) return `<button class="source-card" data-doc="${esc(id)}" title="Open in knowledge base"><span class="n">${i + 1}</span><span>${esc(id)}</span></button>`;
+      const { name, loc } = splitSource(src.source);
+      return `<button class="source-card" data-src="${esc(id)}" title="View the cited passage"><span class="n">${i + 1}</span><span>${esc(name)}${loc ? ` <span class="loc">· ${esc(loc)}</span>` : ''}</span></button>`;
+    }).join('');
     row.innerHTML = `
       <div class="avatar"><svg style="color:#fff"><use href="#i-spark"/></svg></div>
       <div class="assistant-body">
         <div class="assistant-name">NeXchat <span class="meta">${esc(meta)}</span></div>
-        <div class="answer ${m.error ? 'error' : ''}">${renderMarkdown(m.text, m.citations)}</div>
+        <div class="answer ${m.error ? 'error' : ''}">${renderMarkdown(m.text, m.citations, m.sources)}</div>
         ${sources ? `<div class="sources">${sources}</div>` : ''}
         <div class="actions">
           <button class="action" data-act="copy">${icon('i-copy')}<span>Copy</span></button>
@@ -657,7 +861,9 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
       const data = await res.json();
       msg = data.error
         ? { role: 'assistant', error: true, citations: [], text: errorText(data.error, data.text) }
-        : { role: 'assistant', text: data.text, citations: data.citations || [], latency: data.debug?.latency_ms };
+        : { role: 'assistant', text: data.text, citations: data.citations || [], latency: data.debug?.latency_ms,
+            // keep only cited passages so saved history stays small
+            sources: (data.sources || []).filter((x) => (data.citations || []).includes(x.chunk_id)) };
     } catch (err) {
       msg = { role: 'assistant', error: true, citations: [],
         text: err instanceof TypeError ? 'I can\'t reach the server right now. Make sure the backend is running, then try again.' : `Something went wrong: ${err.message}` };
@@ -708,17 +914,61 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
 
   // Citation chips and source cards open the KB at that document
   thread.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-src]');
+    if (s) {
+      const row = s.closest('.msg');
+      const idx = [...thread.querySelectorAll('.msg')].indexOf(row);
+      const m = state.messages[idx];
+      return openSource(m, s.dataset.src);
+    }
     const t = e.target.closest('[data-doc]');
     if (t) openKb(t.dataset.doc);
   });
+
+  /* ---------------- Source preview ---------------- */
+  function openSource(m, id) {
+    const src = (m?.sources || []).find((x) => x.chunk_id === id);
+    if (!src) return openKb(id);
+    const { name, loc } = splitSource(src.source);
+    $('srcNum').textContent = m.citations.indexOf(id) + 1;
+    $('srcTitle').textContent = name;
+    $('srcMeta').innerHTML = [loc && `<span>${esc(loc)}</span>`, `<span>${Math.round(src.similarity * 100)}% match</span>`, `<code>${esc(id)}</code>`].filter(Boolean).join('');
+    $('srcBody').textContent = src.text;
+    const isSample = !id.startsWith('file_');
+    $('srcFoot').innerHTML = `${isSample ? '<button class="btn-ghost" id="srcEdit">Edit in knowledge base</button>' : '<button class="btn-ghost" id="srcLib">Show in library</button>'}<button class="btn-ghost" id="srcDone">Close</button>`;
+    $('srcDone').onclick = closeSource;
+    ($('srcEdit') || $('srcLib')).onclick = () => { closeSource(); openKb(id); };
+    $('srcModal').classList.add('open'); $('srcModal').setAttribute('aria-hidden', 'false');
+    $('srcClose').focus();
+  }
+  function closeSource() { $('srcModal').classList.remove('open'); $('srcModal').setAttribute('aria-hidden', 'true'); }
+  $('srcClose').addEventListener('click', closeSource);
+  $('srcModal').addEventListener('click', (e) => { if (e.target === $('srcModal')) closeSource(); });
 
   /* ---------------- Knowledge base ---------------- */
   function renderDocs() {
     const filter = $('kbSearch').value.trim().toLowerCase();
     const body = $('kbBody');
     body.innerHTML = '';
+
+    // --- Uploaded documents ---
+    const lib = document.createElement('div');
+    lib.className = 'kb-section';
+    const libVisible = state.library.filter((d) => !filter || d.name.toLowerCase().includes(filter));
+    lib.innerHTML = `<div class="section-label">Your documents · ${state.library.length}</div>${dropzoneHtml()}`;
+    libVisible.forEach((d) => lib.appendChild(libItemEl(d)));
+    if (state.library.length && !libVisible.length) lib.insertAdjacentHTML('beforeend', '<div class="empty-kb" style="padding:12px">No uploaded documents match that filter.</div>');
+    body.appendChild(lib);
+    bindDropzones(lib);
+
+    // --- Editable sample documents ---
+    const sampleLabel = document.createElement('div');
+    sampleLabel.className = 'section-label';
+    sampleLabel.style.marginTop = '14px';
+    sampleLabel.textContent = `Sample documents (editable) · ${state.docs.length}`;
+    body.appendChild(sampleLabel);
     const visible = state.docs.filter((d) => !filter || [d.chunk_id, d.source, d.text].some((v) => v.toLowerCase().includes(filter)));
-    if (!visible.length) body.innerHTML = `<div class="empty-kb">${state.docs.length ? 'No documents match that filter.' : 'No documents yet. Add your first one below.'}</div>`;
+    if (!visible.length) body.insertAdjacentHTML('beforeend', `<div class="empty-kb">${state.docs.length ? 'No documents match that filter.' : 'No documents yet. Add your first one below.'}</div>`);
     visible.forEach((doc) => {
       const card = document.createElement('div');
       card.className = 'doc';
@@ -767,7 +1017,211 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
     const n = state.docs.filter((d) => d.changed || d.isNew).length;
     $('kbNote').textContent = v ? `${n} document${n === 1 ? '' : 's'} with unsaved changes` : 'No unsaved changes';
   }
-  const updateCount = () => ($('docCount').textContent = state.docs.length);
+  const updateCount = () => ($('docCount').textContent = state.docs.length + state.library.length);
+
+  /* ---------------- Uploaded document library ---------------- */
+  function libItemEl(d) {
+    const el = document.createElement('div');
+    el.className = 'lib-item';
+    el.dataset.id = d.doc_id;
+    const ext = extOf(d.name);
+    const when = d.created_at ? new Date(d.created_at).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '';
+    el.innerHTML = `
+      <span class="ftype ${ext}">${esc(ext)}</span>
+      <div class="info"><div class="name" title="${esc(d.name)}">${esc(d.name)}</div>
+        <div class="sub">${d.chunks} chunk${d.chunks === 1 ? '' : 's'}${when ? ` · added ${when}` : ''}</div></div>
+      <button class="del" aria-label="Delete ${esc(d.name)}">${icon('i-trash', 13)}<span>Delete</span></button>`;
+    const del = el.querySelector('.del');
+    let armed = null;
+    del.addEventListener('click', async () => {
+      if (!del.classList.contains('confirm')) {   // two-step delete, no blocking dialog
+        del.classList.add('confirm'); del.querySelector('span').textContent = 'Confirm?';
+        armed = setTimeout(() => { del.classList.remove('confirm'); del.querySelector('span').textContent = 'Delete'; }, 3000);
+        return;
+      }
+      clearTimeout(armed);
+      del.disabled = true; del.querySelector('span').textContent = 'Deleting…';
+      try {
+        const res = await fetch(`${API}/library/${encodeURIComponent(d.doc_id)}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `Server error ${res.status}`);
+        toast(`Removed ${d.name}`, 'success');
+        await loadLibrary();
+      } catch (err) {
+        toast(`Delete failed: ${err.message}`, 'error');
+        del.disabled = false; del.classList.remove('confirm'); del.querySelector('span').textContent = 'Delete';
+      }
+    });
+    return el;
+  }
+
+  function renderSideDocs() {
+    const box = $('sideDocs');
+    if (!state.library.length) { box.innerHTML = '<div class="side-empty">No uploads yet. Drop files anywhere to add them.</div>'; return; }
+    box.innerHTML = state.library.map((d) =>
+      `<button class="side-doc" data-id="${esc(d.doc_id)}" title="${esc(d.name)}"><i></i><span>${esc(d.name)}</span></button>`).join('');
+    box.querySelectorAll('.side-doc').forEach((b) => b.addEventListener('click', () => openKb(b.dataset.id)));
+  }
+
+  async function loadLibrary() {
+    try {
+      const res = await fetch(`${API}/library`);
+      if (!res.ok) throw new Error();
+      state.library = await res.json();
+    } catch { /* keep the last known list */ }
+    updateCount(); renderSideDocs();
+    if ($('kb').classList.contains('open')) renderDocs();
+    if (!state.messages.length) renderHero();
+  }
+
+  /* ---------------- Uploads ---------------- */
+  const MAX_PARALLEL = 2;
+  const uploads = [];
+  let activeUploads = 0;
+
+  function enqueue(fileList) {
+    const files = [...fileList];
+    if (!files.length) return;
+    for (const file of files) {
+      const u = { file, state: 'queued', xhr: null, el: null };
+      u.el = uploadEl(u);
+      $('tray').appendChild(u.el);
+      if (!file.size) failUpload(u, 'This file is empty (folders can\'t be uploaded; select the files inside).');
+      else if (file.size > state.maxUploadMb * 1048576) failUpload(u, `Larger than the ${state.maxUploadMb} MB limit.`);
+      else uploads.push(u);
+    }
+    pump();
+  }
+
+  function uploadEl(u) {
+    const el = document.createElement('div');
+    el.className = 'up';
+    const ext = extOf(u.file.name);
+    el.innerHTML = `
+      <span class="ftype ${ext}">${esc(ext)}</span>
+      <div class="info"><div class="name" title="${esc(u.file.name)}">${esc(u.file.name)}</div>
+        <div class="status"><span class="mini-spin"></span><span class="st">Queued · ${fmtSize(u.file.size)}</span></div></div>
+      <button class="x" aria-label="Cancel upload" title="Cancel">${icon('i-x', 14)}</button>
+      <div class="bar"></div>`;
+    el.querySelector('.x').addEventListener('click', () => {
+      if (u.state === 'uploading') u.xhr.abort();
+      else { u.state = 'cancelled'; removeUploadEl(u); }
+    });
+    return el;
+  }
+
+  function setUpload(u, text, pct) {
+    u.el.querySelector('.st').textContent = text;
+    if (pct != null) u.el.querySelector('.bar').style.width = `${Math.min(100, pct)}%`;
+  }
+
+  function failUpload(u, message) {
+    u.state = 'error';
+    u.el.classList.add('error');
+    u.el.querySelector('.mini-spin')?.remove();
+    u.el.querySelector('.x').setAttribute('aria-label', 'Dismiss');
+    setUpload(u, message);
+  }
+
+  function removeUploadEl(u) {
+    u.el.classList.add('out');
+    setTimeout(() => u.el.remove(), 300);
+  }
+
+  function pump() {
+    while (activeUploads < MAX_PARALLEL) {
+      const u = uploads.find((x) => x.state === 'queued');
+      if (!u) break;
+      startUpload(u);
+    }
+  }
+
+  function startUpload(u) {
+    activeUploads++;
+    u.state = 'uploading';
+    const xhr = new XMLHttpRequest();
+    u.xhr = xhr;
+    let seen = 0;
+
+    const consume = () => {   // read newline-delimited JSON progress events as they stream in
+      const txt = xhr.responseText;
+      let nl;
+      while ((nl = txt.indexOf('\n', seen)) !== -1) {
+        const line = txt.slice(seen, nl); seen = nl + 1;
+        if (line.trim()) { try { onEvent(u, JSON.parse(line)); } catch { /* ignore partial line */ } }
+      }
+    };
+    const finish = () => {
+      activeUploads--;
+      uploads.splice(uploads.indexOf(u), 1);
+      pump();
+    };
+
+    xhr.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const p = e.loaded / e.total;
+      setUpload(u, p < 1 ? `Uploading… ${Math.round(p * 100)}% of ${fmtSize(e.total)}` : 'Reading document…', p * 30);
+    };
+    xhr.onprogress = () => { if (xhr.status < 400) consume(); };
+    xhr.onload = () => {
+      if (xhr.status >= 400) {
+        let msg; try { msg = JSON.parse(xhr.responseText).detail; } catch {}
+        failUpload(u, msg || (xhr.status === 413 ? 'File is too large for the server.' : `Server error ${xhr.status}`));
+      } else {
+        consume();
+        if (u.state === 'uploading') failUpload(u, 'The server stopped before indexing finished. Please try again.');
+      }
+      finish();
+    };
+    xhr.onerror = () => { failUpload(u, 'Couldn\'t reach the server. Check that the backend is running.'); finish(); };
+    xhr.onabort = () => { u.state = 'cancelled'; removeUploadEl(u); toast(`Cancelled ${u.file.name}`, 'info'); finish(); };
+
+    const form = new FormData();
+    form.append('file', u.file);
+    xhr.open('POST', `${API}/upload`);
+    xhr.send(form);
+    setUpload(u, 'Uploading…', 2);
+  }
+
+  function onEvent(u, ev) {
+    switch (ev.stage) {
+      case 'extracting': setUpload(u, 'Extracting text…', 32); break;
+      case 'chunked': setUpload(u, `Split into ${ev.chunks} chunk${ev.chunks === 1 ? '' : 's'} · embedding…`, 38); break;
+      case 'waiting': setUpload(u, `Embedding rate limit hit · retrying in ${ev.seconds}s…`); break;
+      case 'embedding': setUpload(u, `Embedding & indexing ${ev.done}/${ev.total} chunks…`, 38 + 62 * ev.done / ev.total); break;
+      case 'error': failUpload(u, ev.message || 'Indexing failed.'); break;
+      case 'done': {
+        const d = ev.document;
+        u.state = 'done';
+        u.el.classList.add('done');
+        u.el.querySelector('.mini-spin')?.remove();
+        u.el.querySelector('.x').setAttribute('aria-label', 'Dismiss');
+        const where = d.locations ? ` · ${d.locations} ${d.location_kind}${d.locations === 1 ? '' : 's'}` : '';
+        setUpload(u, `Indexed · ${d.chunks} chunk${d.chunks === 1 ? '' : 's'}${where} · ready for questions`, 100);
+        setTimeout(() => removeUploadEl(u), 6000);
+        loadLibrary();
+        break;
+      }
+    }
+  }
+
+  $('fileInput').addEventListener('change', (e) => { enqueue(e.target.files); e.target.value = ''; });
+  $('attachBtn').addEventListener('click', () => $('fileInput').click());
+  $('uploadTopBtn').addEventListener('click', () => $('fileInput').click());
+  $('sideUploadBtn').addEventListener('click', () => { closeSidebar(); $('scrim').classList.remove('open'); $('fileInput').click(); });
+
+  // Drag & drop anywhere on the page
+  let dragDepth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  const overlay = $('dropOverlay');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; overlay.classList.add('show'); });
+  window.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) overlay.classList.remove('show'); });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); dragDepth = 0; overlay.classList.remove('show');
+    enqueue(e.dataTransfer.files);
+  });
+  window.addEventListener('beforeunload', (e) => { if (activeUploads) { e.preventDefault(); e.returnValue = ''; } });
 
   async function loadDocs() {
     try {
@@ -804,13 +1258,15 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
   function openKb(focusId) {
     $('kb').classList.add('open'); $('scrim').classList.add('open'); $('kb').setAttribute('aria-hidden', 'false');
     closeSidebar();
-    $('kbBody').querySelectorAll('.doc textarea').forEach(fitDoc);
+    // Re-render on open: the library may have changed while the drawer was closed
+    // (edits to sample docs live in state.docs, so nothing typed is lost)
+    if (!focusId) renderDocs();
     if (focusId) {
       const docId = focusId.split('#')[0];   // "policy_returns_v1#2" -> parent document
       $('kbSearch').value = ''; renderDocs();
-      const card = $('kbBody').querySelector(`.doc[data-id="${CSS.escape(docId)}"]`);
+      const card = $('kbBody').querySelector(`.doc[data-id="${CSS.escape(docId)}"], .lib-item[data-id="${CSS.escape(docId)}"]`);
       if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
-      else toast(`Source "${focusId}" isn't in the editable document list.`, 'info');
+      else toast('That document is no longer in the knowledge base.', 'info');
     }
   }
   function closeKb() { $('kb').classList.remove('open'); $('scrim').classList.remove('open'); $('kb').setAttribute('aria-hidden', 'true'); }
@@ -823,7 +1279,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
   $('saveBtn').addEventListener('click', saveDocs);
   $('kbSearch').addEventListener('input', renderDocs);
   $('menuBtn').addEventListener('click', () => { $('sidebar').classList.add('open'); $('scrim').classList.add('open'); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeKb(); closeSidebar(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeSource(); closeKb(); closeSidebar(); } });
   window.addEventListener('beforeunload', (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
   /* ---------------- Theme ---------------- */
@@ -848,6 +1304,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
       txt.textContent = health.database_connected ? 'All systems operational' : 'Database degraded';
       if (cfg) {
         state.topK = cfg.top_k || 6;
+        state.maxUploadMb = cfg.max_upload_mb || state.maxUploadMb;
         $('cfgChat').textContent = cfg.chat_model; $('cfgChat').title = cfg.chat_model;
         $('cfgEmbed').textContent = `${cfg.embedding_model} · ${cfg.embedding_dimensions}d`; $('cfgEmbed').title = $('cfgEmbed').textContent;
         $('cfgTopK').textContent = `top-${state.topK} cosine`;
@@ -865,6 +1322,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
   renderThread();
   loadStatus();
   loadDocs();
+  loadLibrary();
   input.focus();
 })();
 </script>

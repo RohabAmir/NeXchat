@@ -37,10 +37,11 @@ CREATE TABLE rag_chunks (
 -- STEP 3: Create performance indexes for fast vector search
 -- =============================================================================
 
--- Vector similarity index using IVFFlat algorithm (works with 1536 dimensions)
--- Using text-embedding-3-small (1536 dimensions) for compatibility
-CREATE INDEX rag_chunks_vec_idx
-    ON rag_chunks USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+-- Vector similarity index using HNSW (works with 1536 dimensions).
+-- HNSW needs no training data, so recall stays high from the first upload on.
+-- (IVFFlat built on an empty table searches one bad cluster and misses results.)
+CREATE INDEX rag_chunks_vec_hnsw_idx
+    ON rag_chunks USING hnsw (embedding vector_cosine_ops);
 
 -- Regular B-tree indexes for filtering and sorting
 CREATE INDEX rag_chunks_src_idx ON rag_chunks (source);
