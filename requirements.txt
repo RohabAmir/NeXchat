@@ -8,3 +8,9 @@ openai>=1.0.0
 google-genai>=1.0.0
 anthropic>=0.18.0
 rich>=13.0.0 
+# Document upload & text extraction
+python-multipart>=0.0.9
+pypdf>=4.0.0
+python-docx>=1.1.0
+python-pptx>=0.6.23
+openpyxl>=3.1.0

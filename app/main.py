@@ -6,18 +6,25 @@ FastAPI application for RAG (Retrieval-Augmented Generation) backend.
 Provides endpoints for document seeding and question answering with citations.
 """
 
+import asyncio
+import json
 import logging
+import os
+import tempfile
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, Response, JSONResponse
+from fastapi.responses import FileResponse, Response, JSONResponse, StreamingResponse
 
 from .core.config import get_settings
 from .core.database import db
 from .models.requests import SeedRequest, AnswerRequest
-from .models.responses import SeedResponse, AnswerResponse, HealthResponse, ErrorResponse
+from .models.responses import SeedResponse, AnswerResponse, HealthResponse, ErrorResponse, DocumentInfo
 from .services.rag import rag_service
+from .services.chat import describe_error
+from .services.extractor import ExtractionError
+from .services.ingest import ingest_file, UPLOAD_PREFIX
 from .data.default_documents import DEFAULT_DOCUMENTS
 
 # Configure logging
@@ -167,6 +174,7 @@ async def get_config():
         "embedding_model": embed_models[settings.embedding_provider],
         "embedding_dimensions": settings.embedding_dimensions,
         "top_k": settings.default_top_k,
+        "max_upload_mb": settings.max_upload_mb,
     }
 
 
@@ -243,6 +251,7 @@ async def answer_question(request: AnswerRequest):
         response = AnswerResponse(
             text=result['text'],
             citations=result['citations'],
+            sources=result.get('sources', []),
             debug={
                 'top_doc_ids': result['debug']['top_doc_ids'],
                 'latency_ms': result['debug']['latency_ms']
@@ -262,10 +271,90 @@ async def answer_question(request: AnswerRequest):
         )
 
 
+UPLOAD_READ_BLOCK = 1 << 20  # 1 MiB
+
+
+@app.post("/upload", tags=["Documents"])
+async def upload_document(file: UploadFile = File(...)):
+    """
+    Upload one document and index it into the vector store.
+
+    The file is extracted (PDF, DOCX, PPTX, XLSX, HTML, text…), chunked with
+    page/slide locations, embedded and upserted. The response is a stream of
+    newline-delimited JSON progress events; the last is `done` or `error`.
+    """
+    filename = os.path.basename(file.filename or "document")
+    limit = settings.max_upload_mb * 1024 * 1024
+    if file.size is not None and file.size > limit:
+        raise HTTPException(413, f"{filename} is larger than the {settings.max_upload_mb} MB limit.")
+
+    # Copy to disk now: FastAPI closes the upload before a streamed response runs
+    fd, tmp_path = tempfile.mkstemp(suffix=os.path.splitext(filename)[1])
+    size = 0
+    try:
+        with os.fdopen(fd, "wb") as out:
+            while block := await file.read(UPLOAD_READ_BLOCK):
+                size += len(block)
+                if size > limit:
+                    raise HTTPException(413, f"{filename} is larger than the {settings.max_upload_mb} MB limit.")
+                out.write(block)
+    except BaseException:
+        os.unlink(tmp_path)
+        raise
+    if size == 0:
+        os.unlink(tmp_path)
+        raise HTTPException(400, f"{filename} is empty.")
+
+    logger.info(f"Upload received: {filename} ({size / 1024:.0f} KB)")
+
+    async def events():
+        try:
+            async for event in ingest_file(tmp_path, filename):
+                yield json.dumps(event) + "\n"
+        except ExtractionError as e:
+            yield json.dumps({"stage": "error", "message": str(e)}) + "\n"
+        except asyncio.CancelledError:
+            logger.info(f"Upload of {filename} cancelled by client")
+            raise
+        except Exception as e:
+            logger.exception(f"Indexing {filename} failed")
+            err = describe_error(e)
+            yield json.dumps({"stage": "error", "message": err["message"], "retry_at": err["retry_at"]}) + "\n"
+        finally:
+            os.unlink(tmp_path)
+
+    return StreamingResponse(events(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/library", response_model=list[DocumentInfo], tags=["Documents"])
+async def list_library():
+    """List uploaded documents in the knowledge base."""
+    try:
+        return await asyncio.to_thread(db.list_documents_sync, UPLOAD_PREFIX)
+    except Exception as e:
+        logger.error(f"Listing documents failed: {e}")
+        raise HTTPException(500, "Couldn't load the document library.")
+
+
+@app.delete("/library/{doc_id}", tags=["Documents"])
+async def delete_document(doc_id: str):
+    """Remove an uploaded document and all of its chunks."""
+    if not doc_id.startswith(UPLOAD_PREFIX) or "#" in doc_id or "%" in doc_id:
+        raise HTTPException(400, "Only uploaded documents can be deleted here.")
+    deleted = await asyncio.to_thread(db.delete_document_sync, doc_id)
+    if not deleted:
+        raise HTTPException(404, "Document not found.")
+    return {"deleted_chunks": deleted}
+
+
 # Error handlers
 @app.exception_handler(404)
 async def not_found_handler(request, exc):
     """Handle 404 errors."""
+    detail = getattr(exc, "detail", None)
+    if detail and detail != "Not Found":  # a route's own 404, e.g. unknown document
+        return JSONResponse(status_code=404, content={"detail": detail})
     return JSONResponse(
         status_code=404,
         content={

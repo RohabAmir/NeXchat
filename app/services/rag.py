@@ -93,8 +93,9 @@ class RAGService:
             
             if not search_results:
                 return {
-                    'text': "I don't have enough information to answer your question. Could you please rephrase or provide more context?",
+                    'text': "I couldn't find anything relevant in your documents. Try rephrasing, or upload a document that covers this topic.",
                     'citations': [],
+                    'sources': [],
                     'debug': {
                         'top_doc_ids': [],
                         'latency_ms': int((time.time() - start_time) * 1000)
@@ -115,6 +116,15 @@ class RAGService:
             result = {
                 'text': answer_text,
                 'citations': citations,
+                'sources': [
+                    {
+                        'chunk_id': block['chunk_id'],
+                        'source': block.get('source', ''),
+                        'text': block.get('text', ''),
+                        'similarity': round(float(block.get('similarity') or 0), 4),
+                    }
+                    for block in context_blocks
+                ],
                 'debug': {
                     'top_doc_ids': [block['chunk_id'] for block in context_blocks],
                     'latency_ms': elapsed_ms
@@ -139,35 +149,23 @@ class RAGService:
     
     def _prepare_context(self, search_results: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
-        Prepare context blocks from search results with simple deduplication.
-        
-        Args:
-            search_results: Raw search results from database
-            
-        Returns:
-            Processed context blocks
+        Drop duplicate and near-empty hits, keeping similarity order.
+
+        Several chunks from the same document are kept on purpose: when the
+        user asks about one uploaded file, all of the best evidence lives there.
         """
-        # Simple deduplication by chunk_id prefix (MMR-lite)
-        seen_prefixes = set()
+        seen = set()
         context_blocks = []
-        
         for result in search_results:
             chunk_id = result.get('chunk_id', '')
-            
-            # Extract base chunk ID (before #)
-            base_id = chunk_id.split('#')[0] if '#' in chunk_id else chunk_id
-            
-            if base_id not in seen_prefixes:
-                context_blocks.append(result)
-                seen_prefixes.add(base_id)
-            
-            # Limit to reasonable context size
-            if len(context_blocks) >= 4:
-                break
-        
-        logger.info(f"Prepared {len(context_blocks)} unique context blocks")
+            if chunk_id in seen or not (result.get('text') or '').strip():
+                continue
+            seen.add(chunk_id)
+            context_blocks.append(result)
+
+        logger.info(f"Prepared {len(context_blocks)} context blocks")
         return context_blocks
-    
+
     def _extract_citations(self, answer_text: str, context_blocks: List[Dict[str, Any]]) -> List[str]:
         """
         Extract citation chunk_ids from the generated answer.

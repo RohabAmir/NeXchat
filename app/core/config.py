@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     chunk_overlap: int = Field(default=60)  # 15% overlap
     temperature: float = Field(default=0.1)
     embedding_dimensions: int = Field(default=1536)  # text-embedding-3-small dimensions
+
+    # Uploads
+    max_upload_mb: int = Field(default=100, env="MAX_UPLOAD_MB")
     
     class Config:
         """Pydantic configuration."""

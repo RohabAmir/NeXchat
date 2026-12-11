@@ -103,45 +103,65 @@ class Database:
             )
     
     async def upsert_chunks(self, chunks: List[Dict[str, Any]]) -> int:
-        """
-        Upsert document chunks into the database using Supabase SDK.
-        
-        Args:
-            chunks: List of chunk dictionaries with keys: chunk_id, source, text, embedding
-            
-        Returns:
-            Number of chunks inserted
-        """
-        if not chunks:
-            return 0
-        
+        """Upsert document chunks (chunk_id, source, text, embedding)."""
         try:
-            client = self.get_client(admin=True)
-            
-            # Prepare data for Supabase
-            chunk_data = []
-            for chunk in chunks:
-                chunk_data.append({
-                    'chunk_id': chunk['chunk_id'],
-                    'source': chunk['source'],
-                    'text': chunk['text'],
-                    'embedding': chunk['embedding']  # Supabase handles vector serialization
-                })
-            
-            # Use upsert with on_conflict parameter
-            result = client.table('rag_chunks').upsert(
-                chunk_data,
-                on_conflict='chunk_id'
-            ).execute()
-            
-            inserted_count = len(result.data) if result.data else 0
-            logger.info(f"Upserted {inserted_count} chunks to database")
-            return inserted_count
-            
+            return self.upsert_chunks_sync(chunks)
         except Exception as e:
             logger.error(f"Failed to upsert chunks: {e}")
             raise
-    
+
+    def upsert_chunks_sync(self, chunks: List[Dict[str, Any]]) -> int:
+        """Blocking upsert; run it in a thread from async code."""
+        if not chunks:
+            return 0
+        client = self.get_client(admin=True)
+        chunk_data = [
+            {
+                'chunk_id': c['chunk_id'],
+                'source': c['source'],
+                'text': c['text'],
+                'embedding': c['embedding'],  # Supabase handles vector serialization
+            }
+            for c in chunks
+        ]
+        result = client.table('rag_chunks').upsert(chunk_data, on_conflict='chunk_id').execute()
+        inserted_count = len(result.data) if result.data else 0
+        logger.info(f"Upserted {inserted_count} chunks to database")
+        return inserted_count
+
+    def delete_document_sync(self, doc_id: str) -> int:
+        """Delete every chunk of one document (chunk ids '<doc_id>#<n>')."""
+        client = self.get_client(admin=True)
+        result = client.table('rag_chunks').delete().like('chunk_id', f'{doc_id}#%').execute()
+        return len(result.data) if result.data else 0
+
+    def list_documents_sync(self, prefix: str) -> List[Dict[str, Any]]:
+        """Group stored chunks whose id starts with prefix into documents."""
+        client = self.get_client(admin=True)
+        docs: Dict[str, Dict[str, Any]] = {}
+        page, start = 1000, 0
+        while True:
+            rows = (client.table('rag_chunks')
+                    .select('chunk_id, source, created_at')
+                    .like('chunk_id', f'{prefix}%')
+                    .order('id')
+                    .range(start, start + page - 1)
+                    .execute().data or [])
+            for r in rows:
+                doc_id = r['chunk_id'].split('#')[0]
+                d = docs.setdefault(doc_id, {
+                    'doc_id': doc_id,
+                    'name': r['source'].split(' · ')[0],
+                    'chunks': 0,
+                    'created_at': r['created_at'],
+                })
+                d['chunks'] += 1
+                d['created_at'] = min(d['created_at'], r['created_at'])
+            if len(rows) < page:
+                break
+            start += page
+        return sorted(docs.values(), key=lambda d: d['created_at'], reverse=True)
+
     async def vector_search(self, query_embedding: List[float], top_k: int = 6) -> List[Dict[str, Any]]:
         """
         Perform vector similarity search using Supabase SDK.
@@ -163,22 +183,11 @@ class Database:
                 'match_count': top_k
             }).execute()
             
-            if result.data:
-                logger.info(f"Vector search returned {len(result.data)} results")
-                return result.data
-            else:
-                # Fallback: if RPC function doesn't exist, use regular query
-                # This won't have vector similarity but will work for basic testing
-                logger.info("Using fallback query (match_chunks RPC function not available)")
-                result = client.table('rag_chunks').select('*').limit(top_k).execute()
-                
-                # Add mock similarity scores for fallback
-                if result.data:
-                    for i, chunk in enumerate(result.data):
-                        chunk['similarity'] = 1.0 - (i * 0.1)  # Mock decreasing similarity
-                
-                return result.data or []
-                
+            # No fallback to unranked rows: handing the model unrelated chunks
+            # labelled as relevant produces confident wrong answers.
+            logger.info(f"Vector search returned {len(result.data or [])} results")
+            return result.data or []
+
         except Exception as e:
             logger.error(f"Vector search failed: {e}")
             return []
