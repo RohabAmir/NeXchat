@@ -1,95 +1,85 @@
-# Cloud Run Deployment Guide
+# Deploying NeXchat to Google Cloud Run
 
-## 🚨 Quick Fix for Current Deployment Failure
+## How the pieces fit
 
-The deployment failed because Cloud Run needs environment variables. Here's how to fix it:
-
-### 1. Set Environment Variables in Cloud Run
-
-Go to your Cloud Run service and set these environment variables:
-
-```bash
-# Required Supabase Configuration
-SUPABASE_URL=your_supabase_url_here
-SUPABASE_ANON_KEY=your_supabase_anon_key_here  
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key_here
-
-# Required OpenAI Configuration
-OPENAI_API_KEY=your_openai_api_key_here
-OPENAI_EMBED_MODEL=text-embedding-3-small
-OPENAI_CHAT_MODEL=gpt-4o
-
-# Application Configuration
-AI_PROVIDER=openai
-ENVIRONMENT=production
-LOG_LEVEL=INFO
+```mermaid
+flowchart LR
+    B[Browser] -->|1 · POST /uploads/sign| CR[Cloud Run<br/>FastAPI]
+    B -->|2 · PUT file via signed URL| ST[(Supabase Storage<br/>private bucket)]
+    B -->|3 · POST /ingest · streamed progress| CR
+    CR -->|download, then delete staged file| ST
+    CR -->|chunks + embeddings| DB[(Supabase Postgres<br/>pgvector)]
+    B -->|POST /answer| CR
 ```
 
-### 2. Deploy with Environment Variables via CLI
+**Files never pass through Cloud Run.** Cloud Run rejects request bodies over 32 MB, so the browser uploads each file straight to a private Supabase Storage bucket using a short-lived signed URL. Cloud Run then pulls the file from Storage, indexes it while streaming progress back, and deletes the staged copy. Cloud Run only handles the UI, indexing and Q&A.
+
+The bucket (`nexchat-uploads` by default) is created automatically on startup. If Storage is unavailable, the UI falls back to direct uploads through `POST /upload`, which on Cloud Run limits files to 32 MB.
+
+> **File size limit:** Supabase's free plan caps stored files at **50 MB**, which is why `MAX_UPLOAD_MB` defaults to 50. On a paid plan, raise the global limit in Supabase (*Storage → Settings*) and set `MAX_UPLOAD_MB` to match.
+
+## One-time setup
+
+1. **Install the gcloud CLI:** <https://cloud.google.com/sdk/docs/install>
+2. **Log in:**
+   ```bash
+   gcloud auth login
+   ```
+3. **Have a GCP project with billing enabled.** Cloud Run's free tier covers light use, but billing must be on.
+4. **Database:** make sure `sql/init_supabase.sql` has been run, or `sql/migrate_hnsw_index.sql` for databases created before the upload feature.
+
+## Deploy
 
 ```bash
-gcloud run deploy yt-rag \
-  --source . \
-  --platform managed \
-  --region us-east1 \
-  --allow-unauthenticated \
-  --set-env-vars="SUPABASE_URL=your_url,SUPABASE_ANON_KEY=your_key,SUPABASE_SERVICE_ROLE_KEY=your_service_key,OPENAI_API_KEY=your_openai_key,OPENAI_EMBED_MODEL=text-embedding-3-small,OPENAI_CHAT_MODEL=gpt-4o,AI_PROVIDER=openai,ENVIRONMENT=production,LOG_LEVEL=INFO" \
-  --timeout=300 \
-  --memory=1Gi \
-  --cpu=1 \
-  --max-instances=10 \
-  --port=8080
+./deploy.sh <your-gcp-project-id> [region] [service-name]
+# e.g.
+./deploy.sh my-project-123 us-central1 nexchat
 ```
 
-### 3. Alternative: Use Cloud Console
+The script:
 
-1. Go to [Cloud Run Console](https://console.cloud.google.com/run)
-2. Click on your `yt-rag` service
-3. Click "Edit & Deploy New Revision"
-4. Go to "Variables & Secrets" tab
-5. Add the environment variables listed above
-6. Click "Deploy"
+- enables Cloud Run, Cloud Build, Artifact Registry and Secret Manager
+- stores the API keys from `.env` in **Secret Manager** (only the providers you use) and grants the Cloud Run runtime account access
+- passes the non-secret settings (`SUPABASE_URL`, models, `MAX_UPLOAD_MB`, …) as environment variables
+- builds the `Dockerfile` with Cloud Build and deploys it
+- prints the URL and runs a health check
 
-## 🔧 What Was Fixed
+Re-running the script is safe: it adds new secret versions and deploys a new revision.
 
-1. **Dockerfile improvements:**
-   - Added non-root user for security
-   - Use `${PORT:-8080}` to respect Cloud Run's PORT variable
-   - Added `--timeout-keep-alive 0` for better Cloud Run compatibility
+### Service settings and why
 
-2. **Environment variable handling:**
-   - App now requires proper environment variables to start
-   - Clear error messages if variables are missing
+| Setting | Value | Why |
+|---|---|---|
+| `--timeout` | `3600` | Indexing a long document streams progress for several minutes |
+| `--memory` | `1Gi` | PDF parsing; `/tmp` on Cloud Run is in-memory, and staged files land there |
+| `--cpu-boost` | on | Faster cold starts |
+| `--concurrency` | `40` | Streaming ingests are long-lived requests |
+| `--max-instances` | `3` | Caps cost if the URL gets heavy traffic |
 
-## 🚀 Testing the Deployment
-
-Once deployed, test these endpoints:
+## Verify
 
 ```bash
-# Health check
-curl https://your-service-url/healthz
-
-# Chat interface
-curl https://your-service-url/chat
-
-# Seed documents
-curl -X POST https://your-service-url/seed
-
-# Ask question
-curl -X POST https://your-service-url/answer \
-  -H "Content-Type: application/json" \
-  -d '{"query": "Can I return shoes?"}'
+URL=$(gcloud run services describe nexchat --region us-central1 --format='value(status.url)')
+curl $URL/healthz        # {"status":"ok","database_connected":true}
+curl $URL/config         # ..."storage_uploads":true
+open $URL/chat
 ```
 
-## 📝 Notes
+## Updating secrets
 
-- **Memory**: Set to at least 1GB for AI operations
-- **Timeout**: Set to 300s for embedding operations
-- **CPU**: 1 CPU should be sufficient for moderate load
-- **Concurrency**: Default (80) should work well
+```bash
+printf '%s' "new-key" | gcloud secrets versions add nexchat-gemini-api-key --data-file=-
+gcloud run services update nexchat --region us-central1   # picks up :latest
+```
 
-## 🔐 Security
+## Logs
 
-- All environment variables should be set as secrets in production
-- Consider using Google Secret Manager for sensitive data
-- Enable authentication if needed for production use
+```bash
+gcloud run services logs read nexchat --region us-central1 --limit 100
+```
+
+## 🔐 Security notes
+
+- The service role key stays on the server. The browser only ever receives a signed URL that can upload one file to one path, and the URL expires.
+- The staging bucket is **private**; staged files are deleted right after indexing.
+- **The app has no login.** Anyone with the URL can upload, ask questions and delete documents, which also spends your Gemini quota. For anything beyond a demo, put it behind authentication (for example Cloud Run IAM or Identity-Aware Proxy), or add an access key.

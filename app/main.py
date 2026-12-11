@@ -25,6 +25,8 @@ from .services.rag import rag_service
 from .services.chat import describe_error
 from .services.extractor import ExtractionError
 from .services.ingest import ingest_file, UPLOAD_PREFIX
+from .services.storage import staging
+from pydantic import BaseModel, Field
 from .data.default_documents import DEFAULT_DOCUMENTS
 
 # Configure logging
@@ -49,6 +51,9 @@ async def lifespan(app: FastAPI):
         
         # Check database schema
         await db.initialize_schema()
+
+        # Private bucket the browser uploads into (falls back to direct uploads)
+        await asyncio.to_thread(staging.ensure_bucket)
         
         logger.info("Application startup completed successfully")
         
@@ -175,6 +180,7 @@ async def get_config():
         "embedding_dimensions": settings.embedding_dimensions,
         "top_k": settings.default_top_k,
         "max_upload_mb": settings.max_upload_mb,
+        "storage_uploads": staging.available,
     }
 
 
@@ -306,25 +312,87 @@ async def upload_document(file: UploadFile = File(...)):
         raise HTTPException(400, f"{filename} is empty.")
 
     logger.info(f"Upload received: {filename} ({size / 1024:.0f} KB)")
+    return _stream_ingest(tmp_path, filename)
 
+
+def _ndjson(event: dict) -> str:
+    return json.dumps(event) + "\n"
+
+
+def _stream_ingest(tmp_path: str, filename: str, staged_path: str = None) -> StreamingResponse:
+    """Index a file, streaming NDJSON progress; always cleans up the temp (and staged) file."""
     async def events():
         try:
+            if staged_path:
+                yield _ndjson({"stage": "downloading"})
+                try:
+                    await staging.download_to(staged_path, tmp_path)
+                except FileNotFoundError:
+                    yield _ndjson({"stage": "error", "message": "The uploaded file wasn't found in storage. Please upload it again."})
+                    return
             async for event in ingest_file(tmp_path, filename):
-                yield json.dumps(event) + "\n"
+                yield _ndjson(event)
         except ExtractionError as e:
-            yield json.dumps({"stage": "error", "message": str(e)}) + "\n"
+            yield _ndjson({"stage": "error", "message": str(e)})
         except asyncio.CancelledError:
-            logger.info(f"Upload of {filename} cancelled by client")
+            logger.info(f"Indexing of {filename} cancelled by client")
             raise
         except Exception as e:
             logger.exception(f"Indexing {filename} failed")
             err = describe_error(e)
-            yield json.dumps({"stage": "error", "message": err["message"], "retry_at": err["retry_at"]}) + "\n"
+            yield _ndjson({"stage": "error", "message": err["message"], "retry_at": err["retry_at"]})
         finally:
-            os.unlink(tmp_path)
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+            if staged_path:
+                await asyncio.to_thread(staging.remove, staged_path)
 
     return StreamingResponse(events(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+class SignUploadRequest(BaseModel):
+    filename: str = Field(..., min_length=1, max_length=255)
+    size: int = Field(..., ge=0)
+
+
+class IngestRequest(BaseModel):
+    path: str = Field(..., description="Staged storage path returned by /uploads/sign")
+    filename: str = Field(..., min_length=1, max_length=255)
+
+
+@app.post("/uploads/sign", tags=["Documents"])
+async def sign_upload(request: SignUploadRequest):
+    """
+    Step 1 of a storage upload: get a signed URL the browser can PUT the file to.
+    The file goes straight to a private Supabase Storage bucket, not through this API.
+    """
+    if not staging.available:
+        raise HTTPException(503, "Storage uploads are unavailable; use POST /upload.")
+    filename = os.path.basename(request.filename)
+    if request.size == 0:
+        raise HTTPException(400, f"{filename} is empty.")
+    if request.size > settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(413, f"{filename} is larger than the {settings.max_upload_mb} MB limit.")
+    try:
+        return await asyncio.to_thread(staging.create_upload_url, filename)
+    except Exception as e:
+        logger.error(f"Creating signed upload URL failed: {e}")
+        raise HTTPException(502, "Couldn't prepare the upload. Please try again.")
+
+
+@app.post("/ingest", tags=["Documents"])
+async def ingest_staged(request: IngestRequest):
+    """
+    Step 2 of a storage upload: download the staged file, index it, delete the staged copy.
+    Streams the same NDJSON progress events as /upload.
+    """
+    if not staging.is_staged_path(request.path):
+        raise HTTPException(400, "Invalid upload path.")
+    filename = os.path.basename(request.filename)
+    fd, tmp_path = tempfile.mkstemp(suffix=os.path.splitext(filename)[1])
+    os.close(fd)
+    return _stream_ingest(tmp_path, filename, staged_path=request.path)
 
 
 @app.get("/library", response_model=list[DocumentInfo], tags=["Documents"])

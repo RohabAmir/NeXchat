@@ -25,7 +25,7 @@ You have a 300-page employee handbook, a 90-page vendor contract, a year of boar
 
 **You don't need to read, skim or memorize any of it.** Drop the files into NeXchat and ask your question the way you'd ask a colleague. NeXchat finds the relevant passages across *all* your documents and writes a clear answer in plain English. Every statement is cited, so you can click a citation and see the exact paragraph and page it came from.
 
-- 📤 **Upload as many documents as you want.** Drag in one file or fifty, at once. There's no limit on the number of documents, and each file can be up to 100 MB (configurable).
+- 📤 **Upload as many documents as you want.** Drag in one file or fifty, at once. There's no limit on the number of documents. Files upload straight to cloud storage, up to 50 MB each on Supabase's free plan (more on paid plans).
 - 📚 **Long documents are the point.** A 500-page PDF gets split into searchable passages automatically. You ask; NeXchat finds the three paragraphs that matter.
 - 🗂️ **Almost any format.** PDF, Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`), HTML, Markdown, CSV, JSON and plain text.
 - 💬 **Plain-English questions, plain-English answers.** No keywords, no search syntax. Ask *"Can I work from home on Fridays?"* and get an actual answer.
@@ -47,7 +47,7 @@ You have a 300-page employee handbook, a 90-page vendor contract, a year of boar
 
 <img src="docs/screenshots/05-upload-progress.png" alt="Three documents uploading in parallel with live progress: embedding, uploading and queued" width="100%">
 
-**1. Upload.** Drag files anywhere onto the page, or click the 📎 button. Several files upload in parallel, and each shows live progress: *uploading → extracting text → embedding 250/412 chunks → indexed*.
+**1. Upload.** Drag files anywhere onto the page, or click the 📎 button. Files go straight from your browser to a private Supabase Storage bucket. Several upload in parallel, and each shows live progress: *uploading → extracting text → embedding 250/412 chunks → indexed*.
 
 **2. NeXchat reads it for you.** Each document's text is extracted and split into overlapping passages of about 300 words. Each passage remembers which page, slide or sheet it came from. Every passage is converted into a 1,536-dimension *embedding* (a numerical fingerprint of its meaning) and stored in a Postgres vector database.
 
@@ -68,7 +68,8 @@ You have a 300-page employee handbook, a 90-page vendor contract, a year of boar
 - 🎨 Dark and light themes, responsive layout, keyboard shortcuts, reduced-motion support, XSS-safe rendering.
 
 **Under the hood**
-- 📤 **Streaming ingestion API.** `POST /upload` streams progress events (NDJSON) while a large file is extracted, chunked, embedded and stored in batches.
+- ☁️ **Direct-to-storage uploads.** The browser uploads to a private Supabase Storage bucket through a short-lived signed URL, so big files never pass through the API (and Cloud Run's 32 MB request limit doesn't apply). Staged files are deleted right after indexing.
+- 📤 **Streaming ingestion.** `POST /ingest` streams progress events (NDJSON) while a large file is extracted, chunked, embedded and stored in batches.
 - ⏳ **Rate-limit aware.** If the embedding API throttles a big upload, ingestion waits and retries instead of failing.
 - 🔎 **Semantic search** with pgvector and an HNSW index (cosine similarity), so recall stays high as the library grows.
 - 🔌 **Pluggable AI providers.** Gemini, OpenAI or Anthropic Claude for chat; Gemini or OpenAI for embeddings. Switch with one environment variable.
@@ -90,7 +91,8 @@ You have a 300-page employee handbook, a 90-page vendor contract, a year of boar
 ```mermaid
 flowchart LR
     subgraph Ingest["📤 Upload pipeline"]
-        F[PDF · DOCX · PPTX<br/>XLSX · HTML · TXT] -->|POST /upload| X[Extract text<br/>+ page numbers]
+        F[PDF · DOCX · PPTX<br/>XLSX · HTML · TXT] -->|signed URL · direct PUT| S[(Supabase Storage<br/>private bucket)]
+        S -->|POST /ingest| X[Extract text<br/>+ page numbers]
         X --> C[Chunk<br/>~300 words, overlap]
         C --> E1[Embed in batches<br/>gemini-embedding-001]
         E1 -->|upsert| DB
@@ -125,8 +127,8 @@ flowchart LR
 ### 1. Clone and install
 
 ```bash
-git clone https://github.com/RohabAmir/rag-showcase.git
-cd rag-showcase
+git clone https://github.com/RohabAmir/NeXchat.git
+cd NeXchat
 
 python3.11 -m venv venv_yt_rag
 source venv_yt_rag/bin/activate
@@ -187,12 +189,14 @@ uvicorn app.main:app --reload --port 8000
 | `GET` | `/documents` | Default knowledge-base documents |
 | `POST` | `/seed` | Chunk, embed and upsert documents |
 | `POST` | `/answer` | Ask a question, get an answer with citations and source passages |
-| `POST` | `/upload` | Upload one file (multipart `file`); streams NDJSON progress events |
+| `POST` | `/uploads/sign` | Get a signed URL to upload one file straight to Supabase Storage |
+| `POST` | `/ingest` | Index a staged file (`{path, filename}`); streams NDJSON progress events |
+| `POST` | `/upload` | Fallback: upload one file to the API directly (multipart `file`), same progress stream |
 | `GET` | `/library` | List uploaded documents |
 | `DELETE` | `/library/{doc_id}` | Remove an uploaded document and its chunks |
 | `GET` | `/chat` | NeXchat web UI |
 
-**Example: upload a file**
+**Example: upload a file** (the direct fallback, handy from the command line)
 
 ```bash
 curl -N -F "file=@annual_report.pdf" http://localhost:8000/upload
@@ -228,7 +232,8 @@ curl -X POST http://localhost:8000/answer \
 | `GEMINI_EMBED_MODEL` | `gemini-embedding-001` | Gemini embedding model (output truncated to 1536-d) |
 | `OPENAI_API_KEY` | – | Only needed if an OpenAI provider is selected |
 | `ANTHROPIC_API_KEY` | – | Only needed if `AI_PROVIDER=anthropic` |
-| `MAX_UPLOAD_MB` | `100` | Largest file `/upload` accepts |
+| `MAX_UPLOAD_MB` | `50` | Largest file accepted (Supabase's free plan caps stored files at 50 MB) |
+| `STORAGE_BUCKET` | `nexchat-uploads` | Private bucket uploads are staged in (created automatically) |
 
 > ⚠️ Embeddings from different models aren't comparable. If you switch `EMBEDDING_PROVIDER`, re-seed the knowledge base.
 
@@ -244,6 +249,7 @@ curl -X POST http://localhost:8000/answer \
 ├── static/chat.html   # NeXchat web UI
 ├── sql/               # Supabase schema, functions, grants and migrations
 ├── docs/screenshots/  # README images
+├── deploy.sh          # One-command Cloud Run deploy (Secret Manager for keys)
 ├── test_setup.py      # End-to-end setup check
 ├── verify_rag.py      # Shows raw vectors and similarity scores
 ├── chatbot.py         # Terminal chat client
@@ -257,7 +263,13 @@ docker build -t nexchat .
 docker run -p 8080:8080 --env-file .env nexchat
 ```
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for deploying to Google Cloud Run.
+## ☁️ Deploy to Google Cloud Run
+
+```bash
+./deploy.sh <your-gcp-project-id> us-central1 nexchat
+```
+
+The script stores your API keys in Secret Manager and deploys from source. See [DEPLOYMENT.md](DEPLOYMENT.md) for details, settings and security notes.
 
 ## 🙏 Acknowledgements
 

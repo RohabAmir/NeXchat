@@ -54,7 +54,10 @@ class Settings(BaseSettings):
     embedding_dimensions: int = Field(default=1536)  # text-embedding-3-small dimensions
 
     # Uploads
-    max_upload_mb: int = Field(default=100, env="MAX_UPLOAD_MB")
+    # Supabase's free plan caps stored files at 50 MB; raise this on paid plans
+    max_upload_mb: int = Field(default=50, env="MAX_UPLOAD_MB")
+    # Private bucket where the browser stages uploads before indexing
+    storage_bucket: str = Field(default="nexchat-uploads", env="STORAGE_BUCKET")
     
     class Config:
         """Pydantic configuration."""
