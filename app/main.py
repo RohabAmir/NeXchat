@@ -26,6 +26,7 @@ from .services.chat import describe_error
 from .services.extractor import ExtractionError
 from .services.ingest import ingest_file, UPLOAD_PREFIX
 from .services.storage import staging
+from .services.analytics import dashboard_stats, question_log_row
 from pydantic import BaseModel, Field
 from .data.default_documents import DEFAULT_DOCUMENTS
 
@@ -54,6 +55,9 @@ async def lifespan(app: FastAPI):
 
         # Private bucket the browser uploads into (falls back to direct uploads)
         await asyncio.to_thread(staging.ensure_bucket)
+
+        # Optional question log that powers the dashboard's activity panels
+        await asyncio.to_thread(db.probe_query_log_sync)
         
         logger.info("Application startup completed successfully")
         
@@ -103,13 +107,20 @@ async def chat_interface():
 
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
-    """Handle favicon requests to prevent 404 errors."""
-    return Response(status_code=204)  # No Content
+    """Browsers ask for /favicon.ico directly."""
+    return FileResponse("static/favicon.ico", media_type="image/x-icon", headers={"Cache-Control": "public, max-age=86400"})
 
 
-@app.get("/", tags=["General"])
-async def root():
-    """Root endpoint with API information."""
+@app.get("/", include_in_schema=False)
+@app.get("/dashboard", tags=["General"])
+async def dashboard():
+    """Serve the dashboard (the app's landing page)."""
+    return FileResponse("static/dashboard.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api", tags=["General"])
+async def api_info():
+    """API information."""
     return {
         "message": "Welcome to RAG AI Agent Backend",
         "version": "1.0.0",
@@ -120,6 +131,8 @@ async def root():
             "answer": "/answer",
             "documents": "/documents",
             "config": "/config",
+            "dashboard": "/",
+            "stats": "/stats",
             "chat_ui": "/chat",
             "greet": "/greet/{name}"
         }
@@ -266,6 +279,9 @@ async def answer_question(request: AnswerRequest):
         )
         
         logger.info(f"Query processed successfully in {result['debug']['latency_ms']}ms")
+
+        if not result.get('error') and db.query_log_available:
+            _background(asyncio.to_thread(db.log_query_sync, question_log_row(request.query, result)))
         
         return response
         
@@ -275,6 +291,26 @@ async def answer_question(request: AnswerRequest):
             status_code=500,
             detail=f"Failed to process query: {str(e)}"
         )
+
+
+_tasks: set = set()
+
+
+def _background(coro) -> None:
+    """Fire and forget, keeping a reference so the task isn't garbage-collected."""
+    task = asyncio.create_task(coro)
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+@app.get("/stats", tags=["Documents"])
+async def get_stats():
+    """Figures for the dashboard: per-document stats and question activity."""
+    try:
+        return await asyncio.to_thread(dashboard_stats)
+    except Exception as e:
+        logger.error(f"Dashboard stats failed: {e}")
+        raise HTTPException(500, "Couldn't load dashboard statistics.")
 
 
 UPLOAD_READ_BLOCK = 1 << 20  # 1 MiB

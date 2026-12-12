@@ -26,7 +26,7 @@ The bucket (`nexchat-uploads` by default) is created automatically on startup. I
    gcloud auth login
    ```
 3. **Have a GCP project with billing enabled.** Cloud Run's free tier covers light use, but billing must be on.
-4. **Database:** make sure `sql/init_supabase.sql` has been run, or `sql/migrate_hnsw_index.sql` for databases created before the upload feature.
+4. **Database:** make sure `sql/init_supabase.sql` has been run, or `sql/migrate_hnsw_index.sql` for databases created before the upload feature. Optionally run `sql/add_query_log.sql` to turn on the dashboard's question analytics.
 
 ## Deploy
 

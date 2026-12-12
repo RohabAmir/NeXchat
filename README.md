@@ -13,7 +13,7 @@
 [![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](Dockerfile)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-<img src="docs/screenshots/02-answer-with-citations.png" alt="NeXchat answering a question from an uploaded handbook, with numbered citations to page numbers" width="100%">
+<img src="docs/screenshots/00-dashboard.png" alt="NeXchat dashboard: ask box, document, page and passage counts, and questions answered" width="100%">
 
 </div>
 
@@ -57,9 +57,27 @@ You have a 300-page employee handbook, a 90-page vendor contract, a year of boar
 
 <img src="docs/screenshots/06-source-preview.png" alt="Source preview showing the exact cited passage, file name, page number and match score" width="100%">
 
+## 📊 The dashboard
+
+NeXchat opens on a dashboard that shows your whole knowledge base at a glance, so you (and your team) can see what's in it and how well it answers.
+
+<img src="docs/screenshots/08-dashboard-analytics.png" alt="Dashboard analytics: questions per day, answer quality, knowledge base growth and library by file type" width="100%">
+
+- **Ask from anywhere.** The box at the top sends your question straight to the chat, with one-click suggestions like *"Summarize Board_Minutes_Q3.pdf"*.
+- **Headline figures** for the last 7, 30 or 90 days: documents, pages and slides indexed (and roughly how many words you *didn't* have to read), searchable passages, and questions answered.
+- **Questions per day**, split into answered from your documents vs. not found in them. This shows where your library has gaps.
+- **Answer quality:** answer rate, median and 95th-percentile response time, and how closely retrieved passages matched the question.
+- **Knowledge base growth**, **library by file type**, **most cited documents** and **recent questions** (click one to ask again).
+- **Document table** with search, sorting, per-document *Ask* and delete. Drop files anywhere on the dashboard to upload.
+
+Every chart shows exact values on hover and works in light and dark themes. The question panels need one optional table: run [`sql/add_query_log.sql`](sql/add_query_log.sql) once in Supabase.
+
+<img src="docs/screenshots/10-dashboard-documents.png" alt="Dashboard document table with type badges, pages, passages, words and actions" width="100%">
+
 ## ✨ Features
 
 **For users**
+- 📊 **Dashboard landing page** with library stats, question analytics and a searchable document table.
 - 🖱️ **Drag & drop anywhere** on the page, or use the 📎 / upload buttons. Upload many files at once, with per-file progress bars and cancel.
 - 📍 **Page-level citations.** Answers cite `file · page` (or slide / sheet). Click a citation to see the passage and its match score.
 - 🗂️ **Document library** in the sidebar and Knowledge base drawer, with one-click delete. Re-uploading the same file replaces it instead of duplicating it.
@@ -83,6 +101,8 @@ You have a 300-page employee handbook, a 90-page vendor contract, a year of boar
 | <img src="docs/screenshots/07-drop-files.png" alt="Drag-and-drop overlay"> | <img src="docs/screenshots/05-upload-progress.png" alt="Upload progress"> |
 | **Answer with page-level citations** | **Exact source passage** |
 | <img src="docs/screenshots/02-answer-with-citations.png" alt="Answer with citations"> | <img src="docs/screenshots/06-source-preview.png" alt="Source preview"> |
+| **Dashboard** | **Dashboard, light theme** |
+| <img src="docs/screenshots/00-dashboard.png" alt="Dashboard"> | <img src="docs/screenshots/09-dashboard-light.png" alt="Dashboard in light theme"> |
 | **Document library** | **Light theme** |
 | <img src="docs/screenshots/03-knowledge-base.png" alt="Knowledge base with uploaded documents"> | <img src="docs/screenshots/04-light-theme.png" alt="Light theme"> |
 
@@ -161,6 +181,8 @@ GEMINI_CHAT_MODEL=gemini-3.5-flash
 
 Open the Supabase **SQL Editor**, paste the contents of [`sql/init_supabase.sql`](sql/init_supabase.sql) and run it. This enables pgvector, creates the `rag_chunks` table, the similarity-search functions and the required grants.
 
+> **Dashboard analytics (optional):** run [`sql/add_query_log.sql`](sql/add_query_log.sql) once to log questions. It powers the dashboard's questions-per-day chart, answer quality, most-cited documents and recent questions. Without it the dashboard still shows your library, growth and file types.
+
 > **Upgrading an existing database?** Run [`sql/migrate_hnsw_index.sql`](sql/migrate_hnsw_index.sql) once. Older setups used an IVFFlat index trained on an empty table, which silently misses most chunks once real documents are uploaded.
 
 ### 4. Verify the setup
@@ -194,7 +216,10 @@ uvicorn app.main:app --reload --port 8000
 | `POST` | `/upload` | Fallback: upload one file to the API directly (multipart `file`), same progress stream |
 | `GET` | `/library` | List uploaded documents |
 | `DELETE` | `/library/{doc_id}` | Remove an uploaded document and its chunks |
-| `GET` | `/chat` | NeXchat web UI |
+| `GET` | `/` | Dashboard (landing page) |
+| `GET` | `/stats` | Dashboard figures: per-document stats and question activity |
+| `GET` | `/chat` | NeXchat chat UI |
+| `GET` | `/api` | API information |
 
 **Example: upload a file** (the direct fallback, handy from the command line)
 
@@ -246,7 +271,11 @@ curl -X POST http://localhost:8000/answer \
 │   ├── models/        # Pydantic request / response models
 │   ├── services/      # Extraction, ingestion, chunking, embeddings, chat, RAG pipeline
 │   └── main.py        # FastAPI app and routes
-├── static/chat.html   # NeXchat web UI
+├── static/
+│   ├── dashboard.html # Dashboard (landing page)
+│   ├── chat.html      # Chat UI
+│   ├── nexchat.js     # Shared upload engine, theme and helpers
+│   └── theme.css      # Shared design tokens and components
 ├── sql/               # Supabase schema, functions, grants and migrations
 ├── docs/screenshots/  # README images
 ├── deploy.sh          # One-command Cloud Run deploy (Secret Manager for keys)

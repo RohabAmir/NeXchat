@@ -162,6 +162,63 @@ class Database:
             start += page
         return sorted(docs.values(), key=lambda d: d['created_at'], reverse=True)
 
+    def library_rows_sync(self, prefix: str) -> List[Dict[str, Any]]:
+        """Every chunk of the uploaded documents (id, source, text, timestamp)."""
+        client = self.get_client(admin=True)
+        rows: List[Dict[str, Any]] = []
+        page, start = 1000, 0
+        while True:
+            batch = (client.table('rag_chunks')
+                     .select('chunk_id, source, text, created_at')
+                     .like('chunk_id', f'{prefix}%')
+                     .order('id')
+                     .range(start, start + page - 1)
+                     .execute().data or [])
+            rows.extend(batch)
+            if len(batch) < page:
+                return rows
+            start += page
+
+    # ---- Question log (optional table, see sql/add_query_log.sql) ----
+
+    query_log_available: bool = False
+
+    def probe_query_log_sync(self) -> bool:
+        """Detect whether the rag_queries table exists."""
+        try:
+            self.get_client(admin=True).table('rag_queries').select('id').limit(1).execute()
+            self.query_log_available = True
+        except Exception:
+            self.query_log_available = False
+            logger.info("Question log disabled: run sql/add_query_log.sql to enable dashboard activity")
+        return self.query_log_available
+
+    def log_query_sync(self, row: Dict[str, Any]) -> None:
+        if not self.query_log_available:
+            return
+        try:
+            self.get_client(admin=True).table('rag_queries').insert(row).execute()
+        except Exception as e:
+            logger.warning(f"Couldn't log question: {e}")
+
+    def query_rows_sync(self, since_iso: str, limit: int = 5000) -> List[Dict[str, Any]]:
+        """Logged questions since a timestamp, newest first."""
+        client = self.get_client(admin=True)
+        rows: List[Dict[str, Any]] = []
+        page, start = 1000, 0
+        while len(rows) < limit:
+            batch = (client.table('rag_queries')
+                     .select('created_at, question, answered, latency_ms, top_similarity, cited_docs')
+                     .gte('created_at', since_iso)
+                     .order('created_at', desc=True)
+                     .range(start, start + page - 1)
+                     .execute().data or [])
+            rows.extend(batch)
+            if len(batch) < page:
+                break
+            start += page
+        return rows[:limit]
+
     async def vector_search(self, query_embedding: List[float], top_k: int = 6) -> List[Dict[str, Any]]:
         """
         Perform vector similarity search using Supabase SDK.
